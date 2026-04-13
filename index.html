@@ -824,8 +824,10 @@
         let selectedEnglishMaleVoice = null;
         let selectedEnglishFemaleVoice = null;
         
-        // TTS API 地址
-        const TTS_API_URL = 'http://localhost:5000';
+        // TTS API 地址 - 使用相对路径，自动适配当前域名
+        const TTS_API_URL = window.location.origin.includes('localhost') 
+            ? 'http://localhost:5000' 
+            : '';
         
         function updateAvailableVoices() {
             availableVoices = synth.getVoices();
