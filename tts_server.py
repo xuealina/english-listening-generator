@@ -13,10 +13,10 @@ from pathlib import Path
 
 import edge_tts
 from edge_tts import VoicesManager
-from flask import Flask, request, jsonify, send_file, make_response
+from flask import Flask, request, jsonify, send_file, make_response, send_from_directory
 from flask_cors import CORS
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder='.', static_url_path='')
 CORS(app, resources={
     r"/api/*": {
         "origins": ["http://localhost:*", "http://127.0.0.1:*"],
@@ -151,6 +151,11 @@ def cleanup_old_files():
         print(f"清理文件失败: {e}")
 
 
+
+@app.route('/')
+def index():
+    return send_from_directory('.', 'index.html')
+
 @app.route('/api/voices', methods=['GET'])
 def get_voices():
     """获取可用音色列表"""
@@ -212,7 +217,7 @@ def text_to_speech():
 
 @app.route('/api/tts/batch', methods=['POST'])
 def batch_text_to_speech():
-    """批量文本转语音接口（支持多个段落）"""
+    """批量文本转语音接口（支持每个段落独立音色和语速）"""
     try:
         data = request.get_json()
         
@@ -223,29 +228,57 @@ def batch_text_to_speech():
             }), 400
         
         segments = data['segments']
+        default_voice = data.get('voice', DEFAULT_VOICES['english_female'])
+        default_rate = data.get('rate', '+0%')
         
-        # 构建完整文本
-        full_text = ''
-        for seg in segments:
-            if seg.get('type') == 'pause':
-                # 添加停顿标记（使用特殊字符或空格）
-                full_text += ' ... '
-            elif seg.get('text'):
-                full_text += seg['text'] + ' '
-        
-        # 获取音色设置
-        voice = data.get('voice', DEFAULT_VOICES['english_female'])
-        rate = data.get('rate', '+0%')
-        
-        # 清理旧文件
         cleanup_old_files()
         
-        # 生成音频
-        audio_file = asyncio.run(generate_audio(full_text.strip(), voice, rate))
+        audio_files = []
+        for seg in segments:
+            if seg.get('type') == 'pause':
+                continue
+            
+            text = seg.get('text', '').strip()
+            if not text:
+                continue
+            
+            voice = seg.get('voice', default_voice)
+            rate = seg.get('rate', default_rate)
+            pitch = seg.get('pitch', '+0Hz')
+            
+            audio_file = asyncio.run(generate_audio(text, voice, rate, pitch))
+            audio_files.append(audio_file)
         
-        # 返回音频文件
+        if not audio_files:
+            return jsonify({
+                'success': False,
+                'error': '没有有效的音频段落'
+            }), 400
+        
+        if len(audio_files) == 1:
+            final_file = audio_files[0]
+        else:
+            import subprocess
+            file_list = AUDIO_DIR / f"filelist_{uuid.uuid4()}.txt"
+            final_id = str(uuid.uuid4())
+            final_file = AUDIO_DIR / f"{final_id}.mp3"
+            
+            with open(file_list, 'w') as f:
+                for af in audio_files:
+                    f.write(f"file '{af}'\n")
+            
+            subprocess.run([
+                'ffmpeg', '-y', '-f', 'concat', '-safe', '0',
+                '-i', str(file_list), '-c', 'copy', str(final_file)
+            ], capture_output=True)
+            
+            file_list.unlink(missing_ok=True)
+            for af in audio_files:
+                if af != final_file:
+                    af.unlink(missing_ok=True)
+        
         response = make_response(send_file(
-            audio_file,
+            final_file,
             mimetype='audio/mpeg',
             as_attachment=True,
             download_name=f'listening_material_{datetime.now().strftime("%Y%m%d_%H%M%S")}.mp3'
@@ -272,6 +305,18 @@ def health_check():
     })
 
 
+@app.route('/@vite/client', methods=['GET'])
+def vite_client_stub():
+    """
+    TRAE 预览面板会强制注入 Vite HMR 客户端 /@vite/client。
+    Flask 并不提供它，让它返回 200 + 空 JS，避免预览面板把整页导航 abort。
+    """
+    resp = make_response('', 200)
+    resp.headers['Content-Type'] = 'application/javascript; charset=utf-8'
+    resp.headers['Cache-Control'] = 'no-cache'
+    return resp
+
+
 if __name__ == '__main__':
     print("=" * 60)
     print("TTS 后端服务启动中...")
@@ -280,5 +325,5 @@ if __name__ == '__main__':
     print(f"音频过期时间: {AUDIO_EXPIRE_MINUTES} 分钟")
     print("=" * 60)
     
-    # 启动服务
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # 启动服务（关闭 debug，避免 Werkzeug 调试器在预览面板里注入 debugger.js 导致 net::ERR_ABORTED）
+    app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False, threaded=True)
