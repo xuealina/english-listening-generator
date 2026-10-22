@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英语听力材料音频生成器</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-light: #a5b4fc;
+            --primary-dark: #4338ca;
+            --accent: #f59e0b;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+            --male-color: #3b82f6;
+            --female-color: #ec4899;
+            --shadow: 0 4px 24px rgba(0,0,0,0.08);
+            --radius: 16px;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg);
+            min-height: 100vh;
+            color: var(--text);
+        }
+        .app-header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            padding: 24px 32px;
+            color: white;
+            text-align: center;
+        }
+        .app-header h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.5px; }
+        .app-header p { font-size: 0.9rem; opacity: 0.85; margin-top: 4px; }
+
+        /* Step Navigator */
+        .step-nav {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px 32px;
+            background: var(--card);
+            border-bottom: 1px solid var(--border);
+            gap: 0;
+        }
+        .step-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            padding: 10px 20px;
+            border-radius: 12px;
+            transition: all 0.3s;
+            position: relative;
+        }
+        .step-item:hover { background: #f8fafc; }
+        .step-item.active { background: #eef2ff; }
+        .step-item.active .step-num { background: var(--primary); color: white; }
+        .step-item.completed .step-num { background: var(--success); color: white; }
+        .step-item.completed .step-num::after { content: '\2713'; }
+        .step-num {
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 14px;
+            background: var(--border); color: var(--text-muted);
+            transition: all 0.3s;
+        }
+        .step-item.active .step-label { color: var(--primary); font-weight: 600; }
+        .step-label { font-size: 14px; color: var(--text-muted); transition: all 0.3s; }
+        .step-connector {
+            width: 40px; height: 2px;
+            background: var(--border);
+            margin: 0 4px;
+        }
+        .step-connector.done { background: var(--success); }
+
+        /* Step Panels */
+        .step-panel { display: none; padding: 24px 32px; max-width: 1200px; margin: 0 auto; }
+        .step-panel.active { display: block; }
+
+        /* Cards */
+        .card {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+        .card h2 {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Step 1 Layout */
+        .step1-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .step1-grid { grid-template-columns: 1fr; }
+        }
+
+        /* Upload Area */
+        .upload-area {
+            border: 2px dashed var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 12px;
+        }
+        .upload-area:hover { border-color: var(--primary); background: #fafaff; }
+        .upload-icon { font-size: 2rem; margin-bottom: 4px; }
+        .upload-text { font-weight: 600; color: var(--text); font-size: 14px; }
+        .upload-hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+        textarea {
+            width: 100%;
+            min-height: 200px;
+            padding: 12px;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: vertical;
+            transition: border-color 0.3s;
+            font-family: inherit;
+        }
+        textarea:focus { outline: none; border-color: var(--primary); }
+
+        .hint-box {
+            margin-top: 10px;
+            padding: 12px;
+            background: #fffbeb;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #92400e;
+            line-height: 1.6;
+        }
+        .hint-box strong { color: var(--primary-dark); }
+
+        .btn-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); transform: translateY(-1px); }
+        .btn-secondary { background: #f1f5f9; color: var(--text); }
+        .btn-secondary:hover { background: #e2e8f0; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-success:hover { background: #059669; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Parse Tree */
+        .parse-tree {
+            max-height: 500px;
+            overflow-y: auto;
+            padding: 8px 0;
+        }
+        .tree-node {
+            margin: 2px 0;
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+        .tree-node:hover { background: #f8fafc; }
+        .tree-node-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .tree-toggle {
+            width: 18px; height: 18px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 10px;
+            color: var(--text-muted);
+            transition: transform 0.2s;
+            flex-shrink: 0;
+        }
+        .tree-toggle.expanded { transform: rotate(90deg); }
+        .tree-tag {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .tag-prelude { background: #fef3c7; color: #92400e; }
+        .tag-title { background: #fee2e2; color: #991b1b; }
+        .tag-instruction { background: #d1fae5; color: #065f46; }
+        .tag-question { background: #e0e7ff; color: #3730a3; }
+        .tag-dialogue { background: #fce7f3; color: #9d174d; }
+        .tag-passage { background: #ede9fe; color: #5b21b6; }
+        .tag-male { background: #dbeafe; color: #1e40af; }
+        .tag-female { background: #fce7f3; color: #9d174d; }
+        .tree-content {
+            padding: 4px 12px 8px 38px;
+            font-size: 13px;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .tree-children { padding-left: 16px; }
+        .tree-children.collapsed { display: none; }
+        .tree-voice-match {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-left: auto;
+            white-space: nowrap;
+        }
+
+        /* Rule Info */
+        .rule-info {
+            margin-top: 12px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .rule-header {
+            padding: 10px 14px;
+            background: #f8fafc;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .rule-body {
+            padding: 12px 14px;
+            font-size: 12px;
+            color: var(--text-muted);
+            line-height: 1.8;
+            display: none;
+        }
+        .rule-body.open { display: block; }
+
+        /* Fine-tune Panel */
+        .tune-panel {
+            position: fixed;
+            right: -400px;
+            top: 0;
+            width: 380px;
+            height: 100vh;
+            background: var(--card);
+            box-shadow: -4px 0 24px rgba(0,0,0,0.12);
+            z-index: 1000;
+            transition: right 0.3s;
+            padding: 24px;
+            overflow-y: auto;
+        }
+        .tune-panel.open { right: 0; }
+        .tune-panel h3 { font-size: 1rem; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+        .tune-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted); }
+        .tune-group { margin-bottom: 16px; }
+        .tune-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text-muted); }
+        .tune-group select, .tune-group input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        .tune-group select:focus, .tune-group input:focus { outline: none; border-color: var(--primary); }
+        .role-toggle {
+            display: flex;
+            gap: 8px;
+        }
+        .role-btn {
+            flex: 1;
+            padding: 8px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            background: white;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .role-btn.active-m { border-color: var(--male-color); background: #eff6ff; color: var(--male-color); }
+        .role-btn.active-w { border-color: var(--female-color); background: #fdf2f8; color: var(--female-color); }
+        .role-btn.active-none { border-color: var(--primary); background: #eef2ff; color: var(--primary); }
+
+        /* Step 2 - Voice Config */
+        .voice-config-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 700px) {
+            .voice-config-grid { grid-template-columns: 1fr; }
+        }
+        .voice-card {
+            border-radius: var(--radius);
+            padding: 20px;
+            border: 2px solid var(--border);
+            transition: all 0.3s;
+        }
+        .voice-card.male-card { border-color: #bfdbfe; background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%); }
+        .voice-card.female-card { border-color: #fbcfe8; background: linear-gradient(135deg, #fdf2f8 0%, #ffffff 100%); }
+        .voice-card h3 {
+            font-size: 1rem;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .voice-card .config-group { margin-bottom: 14px; }
+        .voice-card .config-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+        .voice-card select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+            background: white;
+        }
+        .voice-card select:focus { outline: none; border-color: var(--primary); }
+        .rate-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .rate-slider {
+            flex: 1;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--border);
+            outline: none;
+            -webkit-appearance: none;
+        }
+        .rate-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px; height: 18px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+        }
+        .rate-value {
+            min-width: 40px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 14px;
+            color: var(--primary);
+        }
+        .preview-btn {
+            width: 100%;
+            padding: 8px;
+            border: 2px solid var(--primary);
+            border-radius: 8px;
+            background: white;
+            color: var(--primary);
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .preview-btn:hover { background: var(--primary); color: white; }
+
+        /* Natural Language Instruction */
+        .nl-instruction {
+            margin-top: 20px;
+            padding: 16px;
+            background: #f8fafc;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+        .nl-instruction h3 { font-size: 0.95rem; margin-bottom: 10px; }
+        .nl-input-row { display: flex; gap: 8px; }
+        .nl-input {
+            flex: 1;
+            padding: 10px 14px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        .nl-input:focus { outline: none; border-color: var(--primary); }
+        .nl-result {
+            margin-top: 8px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            display: none;
+        }
+        .nl-result.success { display: block; background: #d1fae5; color: #065f46; }
+        .nl-result.error { display: block; background: #fee2e2; color: #991b1b; }
+
+        /* Step 3 - Generate & Preview */
+        .step3-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .step3-grid { grid-template-columns: 1fr; }
+        }
+        .gen-progress {
+            margin: 16px 0;
+        }
+        .gen-progress-bar {
+            width: 100%;
+            height: 8px;
+            background: var(--border);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .gen-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--primary-dark));
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .gen-progress-text {
+            text-align: center;
+            margin-top: 6px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        /* Segment Preview List */
+        .segment-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .segment-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            background: #f8fafc;
+            font-size: 13px;
+            transition: background 0.2s;
+        }
+        .segment-item:hover { background: #eef2ff; }
+        .segment-play-btn {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            border: none;
+            background: var(--primary);
+            color: white;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0;
+            transition: transform 0.2s;
+        }
+        .segment-play-btn:hover { transform: scale(1.1); }
+        .segment-text {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .segment-voice-info {
+            font-size: 11px;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        /* Player */
+        .player-section {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 20px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+        .player-controls {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .player-btn {
+            width: 48px; height: 48px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex; align-items: center; justify-content: center;
+            transition: transform 0.2s;
+        }
+        .player-btn:hover { transform: scale(1.08); }
+        .player-btn.play-btn {
+            background: var(--primary);
+            color: white;
+            width: 56px; height: 56px;
+            font-size: 22px;
+        }
+        .player-btn.stop-btn { background: #f1f5f9; color: var(--text); }
+        .player-progress {
+            width: 100%;
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            overflow: hidden;
+            cursor: pointer;
+            margin-bottom: 8px;
+        }
+        .player-progress-fill {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.1s;
+        }
+        .player-status {
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-muted);
+            padding: 8px;
+            background: #f8fafc;
+            border-radius: 8px;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 24px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal h3 { margin-bottom: 16px; }
+        .modal .drop-zone {
+            border: 2px dashed var(--border);
+            border-radius: 12px;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+        }
+        .modal .drop-zone:hover { border-color: var(--primary); }
+        .modal .file-list { margin: 12px 0; }
+        .modal .import-btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            background: var(--primary);
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 12px;
+        }
+        .modal .import-btn:disabled { opacity: 0.5; }
+        .modal-close {
+            float: right;
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: var(--text-muted);
+        }
+
+        .hidden { display: none !important; }
+
+        /* Notification */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            background: var(--card);
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            z-index: 3000;
+            font-size: 14px;
+            transform: translateX(120%);
+            transition: transform 0.3s;
+        }
+        .notification.show { transform: translateX(0); }
+    </style>
+</head>
+<body>
+    <header class="app-header">
+        <h1>🎧 英语听力材料音频生成器</h1>
+        <p>智能音色匹配 · 结构化解析 · 一键生成</p>
+    </header>
+
+    <nav class="step-nav">
+        <div class="step-item active" onclick="goToStep(1)">
+            <div class="step-num">1</div>
+            <span class="step-label">内容上传与解析</span>
+        </div>
+        <div class="step-connector" id="conn1"></div>
+        <div class="step-item" onclick="goToStep(2)">
+            <div class="step-num">2</div>
+            <span class="step-label">音色与语速配置</span>
+        </div>
+        <div class="step-connector" id="conn2"></div>
+        <div class="step-item" onclick="goToStep(3)">
+            <div class="step-num">3</div>
+            <span class="step-label">生成与预览</span>
+        </div>
+    </nav>
+
+    <!-- Step 1: Content Upload & Parse -->
+    <div class="step-panel active" id="step1">
+        <div class="step1-grid">
+            <div class="card">
+                <h2>📝 输入听力材料</h2>
+                <div class="upload-area" onclick="openUploadModal()">
+                    <div class="upload-icon">📁</div>
+                    <div class="upload-text">点击上传文件</div>
+                    <div class="upload-hint">支持 TXT、Word、PDF、图片</div>
+                </div>
+                <textarea id="inputText" placeholder="在此粘贴听力材料文本...\n\n支持格式：\n• M: / W: 对话标记\n• [M] / [W] 角色标记\n• 数字题号开头为句子类\n• 中文行为标题或指令"></textarea>
+                <div class="btn-row">
+                    <button class="btn btn-primary" onclick="parseMaterial()">👁️ 解析内容</button>
+                    <button class="btn btn-secondary" onclick="loadSample()">加载示例</button>
+                </div>
+                <div class="hint-box">
+                    <strong>标记说明：</strong><br>
+                    • <strong>M:</strong> 或 <strong>[M]</strong> — 男声段落<br>
+                    • <strong>W:</strong> 或 <strong>[W]</strong> — 女声段落<br>
+                    • 数字开头 — 句子类（自动分配男女声）<br>
+                    • 中文行 — 标题或指令
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>🌲 结构化解析</h2>
+                <div class="parse-tree" id="parseTree">
+                    <div style="text-align:center;color:var(--text-muted);padding:40px;font-size:14px;">
+                        请先输入材料并点击"解析内容"
+                    </div>
+                </div>
+                <div class="rule-info">
+                    <div class="rule-header" onclick="toggleRuleInfo()">
+                        <span>📖</span> 内容结构规则说明
+                        <span id="ruleArrow" style="margin-left:auto;">▶</span>
+                    </div>
+                    <div class="rule-body" id="ruleBody">
+                        <strong>标准听力结构：</strong><br>
+                        🎵 音乐前奏 → 📌 标题 → 📋 中文指令 → 🔔 叮咚 → 🔢 小题 → 🔤 英文内容<br><br>
+                        <strong>小题朗读规则：</strong><br>
+                        • 句子类：第一遍带题号，第二遍不带题号，男女声轮流<br>
+                        • 对话类：按 M/W 标记分配音色，各读一遍<br>
+                        • 短文类：按句分割，男女声各读一遍<br><br>
+                        <strong>间隔规则：</strong><br>
+                        • 小题之间：5秒<br>
+                        • 两遍朗读之间：2-3秒<br>
+                        • 对话行之间：0.5秒
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 2: Voice & Speed Config -->
+    <div class="step-panel" id="step2">
+        <div class="card" style="max-width:800px;margin:0 auto;">
+            <h2>🎙️ 音色与语速配置</h2>
+            <p style="font-size:13px;color:var(--text-muted);margin-bottom:20px;">
+                为 M（男声）和 W（女声）分别配置音色和语速，系统将自动匹配到内容中对应标注的段落。
+            </p>
+            <div class="voice-config-grid">
+                <div class="voice-card male-card">
+                    <h3>👨 M 男声配置</h3>
+                    <div class="config-group">
+                        <label>音色选择</label>
+                        <select id="maleVoiceSelect" onchange="updateVoiceConfig()"></select>
+                    </div>
+                    <div class="config-group">
+                        <label>语速</label>
+                        <div class="rate-row">
+                            <input type="range" class="rate-slider" id="maleRateSlider" min="0.5" max="1.5" step="0.1" value="1.0" oninput="updateVoiceConfig()">
+                            <span class="rate-value" id="maleRateValue">1.0x</span>
+                        </div>
+                    </div>
+                    <button class="preview-btn" onclick="previewVoice('male')">🔊 试听男声</button>
+                </div>
+                <div class="voice-card female-card">
+                    <h3>👩 W 女声配置</h3>
+                    <div class="config-group">
+                        <label>音色选择</label>
+                        <select id="femaleVoiceSelect" onchange="updateVoiceConfig()"></select>
+                    </div>
+                    <div class="config-group">
+                        <label>语速</label>
+                        <div class="rate-row">
+                            <input type="range" class="rate-slider" id="femaleRateSlider" min="0.5" max="1.5" step="0.1" value="1.0" oninput="updateVoiceConfig()">
+                            <span class="rate-value" id="femaleRateValue">1.0x</span>
+                        </div>
+                    </div>
+                    <button class="preview-btn" onclick="previewVoice('female')">🔊 试听女声</button>
+                </div>
+            </div>
+
+            <div class="nl-instruction">
+                <h3>💬 自然语言指令</h3>
+                <div class="nl-input-row">
+                    <input class="nl-input" id="nlInput" placeholder="如：男声朗读2遍，女声朗读1遍，语速分别为1.1和1.3">
+                    <button class="btn btn-primary" onclick="parseNaturalInstruction()">应用</button>
+                </div>
+                <div class="nl-result" id="nlResult"></div>
+            </div>
+
+            <div class="btn-row" style="justify-content:center;margin-top:20px;">
+                <button class="btn btn-secondary" onclick="goToStep(1)">← 上一步</button>
+                <button class="btn btn-primary" onclick="goToStep(3)">下一步 →</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 3: Generate & Preview -->
+    <div class="step-panel" id="step3">
+        <div class="step3-grid">
+            <div>
+                <div class="card" style="margin-bottom:20px;">
+                    <h2>🎵 生成音频</h2>
+                    <div class="btn-row">
+                        <button class="btn btn-primary" onclick="generateAudio()" id="genBtn">🎵 生成完整音频</button>
+                        <button class="btn btn-success" id="downloadBtn" onclick="downloadAudio()" disabled>⬇️ 下载音频</button>
+                    </div>
+                    <div class="gen-progress" id="genProgress" style="display:none;">
+                        <div class="gen-progress-bar"><div class="gen-progress-fill" id="genProgressFill"></div></div>
+                        <div class="gen-progress-text" id="genProgressText">准备中...</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>📋 分段试听</h2>
+                    <div class="segment-list" id="segmentList">
+                        <div style="text-align:center;color:var(--text-muted);padding:20px;font-size:13px;">
+                            生成音频后将显示分段列表
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div class="player-section">
+                    <h2 style="text-align:center;margin-bottom:16px;">▶️ 音频播放器</h2>
+                    <div class="player-controls">
+                        <button class="player-btn stop-btn" onclick="stopAudio()">⏹</button>
+                        <button class="player-btn play-btn" id="playBtn" onclick="togglePlay()">▶</button>
+                        <button class="player-btn stop-btn" onclick="pauseAudio()">⏸</button>
+                    </div>
+                    <div class="player-progress" id="playerProgress" onclick="seekAudio(event)">
+                        <div class="player-progress-fill" id="playerProgressFill"></div>
+                    </div>
+                    <div class="player-status" id="playerStatus">点击播放按钮开始播放</div>
+                </div>
+            </div>
+        </div>
+        <div class="btn-row" style="justify-content:center;margin-top:16px;">
+            <button class="btn btn-secondary" onclick="goToStep(2)">← 上一步</button>
+        </div>
+    </div>
+
+    <!-- Fine-tune Panel -->
+    <div class="tune-panel" id="tunePanel">
+        <h3>✏️ 微调段落 <button class="tune-close" onclick="closeTunePanel()">✕</button></h3>
+        <div class="tune-group">
+            <label>内容分类</label>
+            <select id="tuneCategory" onchange="applyTune()">
+                <option value="sentence">句子</option>
+                <option value="dialogue">对话</option>
+                <option value="passage">短文</option>
+                <option value="title">标题</option>
+                <option value="instruction">指令</option>
+            </select>
+        </div>
+        <div class="tune-group">
+            <label>角色标注</label>
+            <div class="role-toggle">
+                <button class="role-btn" id="roleM" onclick="setRole('M')">M 男声</button>
+                <button class="role-btn" id="roleW" onclick="setRole('W')">W 女声</button>
+                <button class="role-btn" id="roleNone" onclick="setRole(null)">自动</button>
+            </div>
+        </div>
+        <div class="tune-group">
+            <label>题后停顿（秒）</label>
+            <input type="number" id="tunePause" value="5" min="0" max="30" step="1" onchange="applyTune()">
+        </div>
+        <div class="tune-group">
+            <label>提示音</label>
+            <div class="role-toggle">
+                <button class="role-btn" id="dingOn" onclick="setDingdong(true)">🔔 开启</button>
+                <button class="role-btn" id="dingOff" onclick="setDingdong(false)">关闭</button>
+            </div>
+        </div>
+        <div class="tune-group">
+            <label>编辑内容</label>
+            <textarea id="tuneContent" rows="4" style="min-height:80px;" onblur="applyTuneContent()"></textarea>
+        </div>
+    </div>
+
+    <!-- Upload Modal -->
+    <div class="modal-overlay" id="uploadModal">
+        <div class="modal">
+            <button class="modal-close" onclick="closeUploadModal()">&times;</button>
+            <h3>📁 导入文件</h3>
+            <div class="drop-zone" id="dropZone">
+                <div style="font-size:2rem;">📂</div>
+                <div style="font-weight:600;margin-top:8px;">拖拽文件到此处</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">或点击选择文件</div>
+                <input type="file" id="fileInput" accept=".txt,.doc,.docx,.pdf,.png,.jpg,.jpeg" style="display:none;" onchange="handleFileSelect(event)">
+            </div>
+            <div class="file-list" id="fileList"></div>
+            <button class="import-btn" id="importBtn" onclick="importFile()" disabled>导入文件</button>
+        </div>
+    </div>
+
+    <!-- Notification -->
+    <div class="notification" id="notification"></div>
+
+    <script>
+        let currentStep = 1;
+        let parsedSegments = [];
+        let isPlaying = false;
+        let isSeeking = false;
+        let currentIndex = 0;
+        let synth = window.speechSynthesis;
+        let availableVoices = [];
+        let generatedAudioBlob = null;
+        let isGeneratingAudio = false;
+        let tuningIndex = -1;
+
+        let voiceConfig = {
+            male: { voice: 'en-US-ChristopherNeural', rate: 1.0 },
+            female: { voice: 'en-US-JennyNeural', rate: 1.0 },
+            chinese: { voice: 'zh-CN-XiaoxiaoNeural', rate: 1.0 },
+            maleReadCount: 2,
+            femaleReadCount: 2
+        };
+
+        const TTS_API_URL = window.location.origin.includes('localhost')
+            ? 'http://localhost:5000'
+            : '';
+
+        function goToStep(step) {
+            if (step < 1 || step > 3) return;
+            if (step > 1 && parsedSegments.length === 0) {
+                showNotification('请先解析内容');
+                return;
+            }
+            currentStep = step;
+            document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+            document.getElementById('step' + step).classList.add('active');
+            document.querySelectorAll('.step-item').forEach((item, i) => {
+                item.classList.remove('active', 'completed');
+                if (i + 1 === step) item.classList.add('active');
+                else if (i + 1 < step) item.classList.add('completed');
+            });
+            document.getElementById('conn1').className = 'step-connector' + (step > 1 ? ' done' : '');
+            document.getElementById('conn2').className = 'step-connector' + (step > 2 ? ' done' : '');
+            if (step === 2) updateVoiceMatchDisplay();
+            if (step === 3) buildSegmentList();
+        }
+
+        function showNotification(msg) {
+            const el = document.getElementById('notification');
+            el.textContent = msg;
+            el.classList.add('show');
+            setTimeout(() => el.classList.remove('show'), 3000);
+        }
+
+        function toggleRuleInfo() {
+            const body = document.getElementById('ruleBody');
+            const arrow = document.getElementById('ruleArrow');
+            body.classList.toggle('open');
+            arrow.textContent = body.classList.contains('open') ? '▼' : '▶';
+        }
+
+        // ========== Parse ==========
+        function parseMaterial() {
+            const text = document.getElementById('inputText').value.trim();
+            if (!text) { showNotification('请输入听力材料文本'); return; }
+            parsedSegments = [];
+            if (text.includes('<title>') || text.includes('<content>') || text.includes('<male>') || text.includes('<female>')) {
+                parseXMLFormat(text);
+            } else {
+                parseMixedContent(text);
+            }
+            buildParseTree();
+            showNotification('解析完成，共 ' + parsedSegments.length + ' 个段落');
+        }
+
+        function parseMixedContent(text) {
+            const lines = text.split('\n');
+            let questionId = 0;
+            let hasTitle = false;
+            let pendingRoleTag = null;
+            let i = 0;
+            while (i < lines.length) {
+                let line = lines[i].trim();
+                if (!line) { i++; continue; }
+
+                const standaloneRoleMatch = line.match(/^\[([MW])\]\s*$/i);
+                if (standaloneRoleMatch) {
+                    pendingRoleTag = standaloneRoleMatch[1].toUpperCase();
+                    i++; continue;
+                }
+
+                const isChinese = line.match(/[\u4e00-\u9fa5]/);
+                const hasMWPrefix = line.match(/^(W|M)[\s:\[\]]/i);
+
+                if (isChinese && !hasMWPrefix) {
+                    if (!hasTitle) {
+                        parsedSegments.push({ type: 'title', content: line, voice: 'chinese', needPrelude: true, roleTag: null });
+                        hasTitle = true;
+                    } else {
+                        parsedSegments.push({ type: 'instruction', content: line, voice: 'chinese', roleTag: null });
+                    }
+                    i++; continue;
+                }
+
+                const bracketDialogueMatch = line.match(/^\[([MW])\]\s*(.+)$/i);
+                const numberedDialogueMatch = line.match(/^(\d+(?:\.\d+)?)\.\s*(W|M)[\s:]+(.+)$/i);
+                const directDialogueMatch = line.match(/^(W|M)[\s:]+(.+)$/i);
+
+                if (bracketDialogueMatch) {
+                    const speaker = bracketDialogueMatch[1].toUpperCase();
+                    const dialogueLines = [{ speaker, content: bracketDialogueMatch[2].trim(), questionNumber: null }];
+                    i++;
+                    while (i < lines.length) {
+                        const cl = lines[i].trim();
+                        if (!cl) { i++; continue; }
+                        const dm = cl.match(/^(W|M)[\s:]+(.+)$/i);
+                        const bm = cl.match(/^\[([MW])\]\s*(.+)$/i);
+                        if (dm) { dialogueLines.push({ speaker: dm[1].toUpperCase(), content: dm[2].trim(), questionNumber: null }); i++; }
+                        else if (bm) { dialogueLines.push({ speaker: bm[1].toUpperCase(), content: bm[2].trim(), questionNumber: null }); i++; }
+                        else break;
+                    }
+                    questionId++;
+                    parsedSegments.push({
+                        type: 'question', id: questionId, priority: 'dialogue',
+                        content: dialogueLines,
+                        fullContent: dialogueLines.map(l => l.content),
+                        isDialogue: true, roleTag: pendingRoleTag || speaker,
+                        pauseBetween: 0, pauseAfter: 5, dingdong: true
+                    });
+                    pendingRoleTag = null;
+                    continue;
+                }
+
+                if (numberedDialogueMatch) {
+                    const qNum = numberedDialogueMatch[1];
+                    const speaker = numberedDialogueMatch[2].toUpperCase();
+                    const content = numberedDialogueMatch[3].trim();
+                    const dialogueLines = [{ speaker, content, questionNumber: qNum }];
+                    i++;
+                    while (i < lines.length) {
+                        const cl = lines[i].trim();
+                        if (!cl) { i++; continue; }
+                        const dm = cl.match(/^(W|M)[\s:]+(.+)$/i);
+                        const bm = cl.match(/^\[([MW])\]\s*(.+)$/i);
+                        const nm = cl.match(/^(\d+(?:\.\d+)?)\.\s*(W|M)[\s:]+(.+)$/i);
+                        if (dm) { dialogueLines.push({ speaker: dm[1].toUpperCase(), content: dm[2].trim(), questionNumber: null }); i++; }
+                        else if (bm) { dialogueLines.push({ speaker: bm[1].toUpperCase(), content: bm[2].trim(), questionNumber: null }); i++; }
+                        else break;
+                    }
+                    questionId++;
+                    parsedSegments.push({
+                        type: 'question', id: questionId, priority: 'dialogue',
+                        content: dialogueLines,
+                        fullContent: dialogueLines.map(l => (l.questionNumber ? l.questionNumber + '. ' : '') + l.content),
+                        isDialogue: true, roleTag: pendingRoleTag,
+                        pauseBetween: 0, pauseAfter: 5, dingdong: true
+                    });
+                    pendingRoleTag = null;
+                    continue;
+                }
+
+                if (directDialogueMatch) {
+                    const dialogueLines = [{ speaker: directDialogueMatch[1].toUpperCase(), content: directDialogueMatch[2].trim(), questionNumber: null }];
+                    i++;
+                    while (i < lines.length) {
+                        const cl = lines[i].trim();
+                        if (!cl) { i++; continue; }
+                        const dm = cl.match(/^(W|M)[\s:]+(.+)$/i);
+                        const bm = cl.match(/^\[([MW])\]\s*(.+)$/i);
+                        if (dm) { dialogueLines.push({ speaker: dm[1].toUpperCase(), content: dm[2].trim(), questionNumber: null }); i++; }
+                        else if (bm) { dialogueLines.push({ speaker: bm[1].toUpperCase(), content: bm[2].trim(), questionNumber: null }); i++; }
+                        else break;
+                    }
+                    questionId++;
+                    parsedSegments.push({
+                        type: 'question', id: questionId, priority: 'dialogue',
+                        content: dialogueLines,
+                        fullContent: dialogueLines.map(l => l.content),
+                        isDialogue: true, roleTag: pendingRoleTag,
+                        pauseBetween: 0, pauseAfter: 5, dingdong: true
+                    });
+                    pendingRoleTag = null;
+                    continue;
+                }
+
+                if (line.match(/^\d+\./)) {
+                    questionId++;
+                    const firstVoice = questionId % 2 === 1 ? 'female' : 'male';
+                    const secondVoice = questionId % 2 === 1 ? 'male' : 'female';
+                    parsedSegments.push({
+                        type: 'question', id: questionId, priority: 'sentence',
+                        content: line.replace(/^\d+\.\s*/, '').trim(),
+                        fullContent: line,
+                        firstVoice, secondVoice,
+                        isDialogue: false, roleTag: pendingRoleTag,
+                        pauseBetween: 2, pauseAfter: 5, dingdong: true
+                    });
+                    pendingRoleTag = null;
+                    i++; continue;
+                }
+
+                if (line.match(/^[A-Za-z]/) && !line.match(/^(W|M)[\s:]/i)) {
+                    const passageLines = [];
+                    while (i < lines.length) {
+                        const cl = lines[i].trim();
+                        if (!cl) { i++; continue; }
+                        if (cl.match(/[\u4e00-\u9fa5]/) || cl.match(/^\d+\./) || cl.match(/^(W|M)[\s:\[\]]/i) || cl.match(/^\[([MW])\]\s*$/i)) break;
+                        passageLines.push(cl); i++;
+                    }
+                    if (passageLines.length > 0) {
+                        questionId++;
+                        const firstVoice = questionId % 2 === 1 ? 'female' : 'male';
+                        const secondVoice = questionId % 2 === 1 ? 'male' : 'female';
+                        parsedSegments.push({
+                            type: 'question', id: questionId, priority: 'passage',
+                            content: passageLines.join(' '),
+                            fullContent: passageLines.join(' '),
+                            firstVoice, secondVoice,
+                            isDialogue: false, isPassage: true, roleTag: pendingRoleTag,
+                            pauseBetween: 2, pauseAfter: 5, dingdong: true
+                        });
+                    }
+                    pendingRoleTag = null;
+                    continue;
+                }
+
+                questionId++;
+                parsedSegments.push({
+                    type: 'question', id: questionId, priority: 'sentence',
+                    content: line, fullContent: line,
+                    firstVoice: questionId % 2 === 1 ? 'female' : 'male',
+                    secondVoice: questionId % 2 === 1 ? 'male' : 'female',
+                    isDialogue: false, roleTag: pendingRoleTag,
+                    pauseBetween: 2, pauseAfter: 5, dingdong: true
+                });
+                pendingRoleTag = null;
+                i++;
+            }
+        }
+
+        function parseXMLFormat(text) {
+            const lines = text.split('\n');
+            let questionId = 0;
+            for (let line of lines) {
+                line = line.trim();
+                if (!line) continue;
+                if (line.startsWith('<title>') && line.endsWith('</title>')) {
+                    parsedSegments.push({ type: 'title', content: line.replace(/<title>(.*?)<\/title>/, '$1'), voice: 'chinese', needPrelude: true, roleTag: null });
+                } else if (line.startsWith('<instruction>') && line.endsWith('</instruction>')) {
+                    parsedSegments.push({ type: 'instruction', content: line.replace(/<instruction>(.*?)<\/instruction>/, '$1'), voice: 'chinese', roleTag: null });
+                } else if (line.startsWith('<male>') && line.endsWith('</male>')) {
+                    questionId++;
+                    const fc = line.replace(/<male>(.*?)<\/male>/, '$1');
+                    parsedSegments.push({ type: 'question', id: questionId, priority: 'M', content: fc.replace(/^M:\s*/, ''), fullContent: fc, firstVoice: 'male', secondVoice: null, isDialogue: true, roleTag: 'M', pauseBetween: 0, pauseAfter: 5, dingdong: true });
+                } else if (line.startsWith('<female>') && line.endsWith('</female>')) {
+                    questionId++;
+                    const fc = line.replace(/<female>(.*?)<\/female>/, '$1');
+                    parsedSegments.push({ type: 'question', id: questionId, priority: 'W', content: fc.replace(/^W:\s*/, ''), fullContent: fc, firstVoice: 'female', secondVoice: null, isDialogue: true, roleTag: 'W', pauseBetween: 0, pauseAfter: 5, dingdong: true });
+                } else if (line.startsWith('<content>') && line.endsWith('</content>')) {
+                    questionId++;
+                    const fc = line.replace(/<content>(.*?)<\/content>/, '$1');
+                    const firstVoice = questionId % 2 === 1 ? 'female' : 'male';
+                    const secondVoice = questionId % 2 === 1 ? 'male' : 'female';
+                    parsedSegments.push({ type: 'question', id: questionId, priority: 'sentence', content: fc.replace(/^[\dⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.\s*/, '').trim(), fullContent: fc, firstVoice, secondVoice, isDialogue: false, roleTag: null, pauseBetween: 2, pauseAfter: 5, dingdong: true });
+                }
+            }
+        }
+
+        // ========== Parse Tree ==========
+        function buildParseTree() {
+            const container = document.getElementById('parseTree');
+            container.innerHTML = '';
+            if (parsedSegments.length === 0) {
+                container.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:40px;">解析结果为空</div>';
+                return;
+            }
+            let currentGroup = null;
+            let groupEl = null;
+            for (let i = 0; i < parsedSegments.length; i++) {
+                const seg = parsedSegments[i];
+                const node = document.createElement('div');
+                node.className = 'tree-node';
+                node.dataset.index = i;
+
+                let tag = '', tagClass = '', content = '', voiceMatch = '';
+                if (seg.type === 'title') {
+                    tag = '标题'; tagClass = 'tag-title';
+                    content = seg.content;
+                    voiceMatch = seg.needPrelude ? '🎵 前奏 + 中文语音' : '中文语音';
+                } else if (seg.type === 'instruction') {
+                    tag = '指令'; tagClass = 'tag-instruction';
+                    content = seg.content;
+                    voiceMatch = '中文语音';
+                } else if (seg.type === 'question') {
+                    if (seg.isDialogue) {
+                        tag = '对话'; tagClass = 'tag-dialogue';
+                        if (Array.isArray(seg.content)) {
+                            content = seg.content.map(l => l.speaker + ': ' + l.content).join(' | ');
+                        } else { content = seg.content; }
+                    } else if (seg.isPassage) {
+                        tag = '短文'; tagClass = 'tag-passage';
+                        content = (seg.content || '').substring(0, 80) + (seg.content && seg.content.length > 80 ? '...' : '');
+                    } else {
+                        tag = '句子'; tagClass = 'tag-question';
+                        content = seg.fullContent || seg.content;
+                    }
+                    const mVoice = voiceConfig.male.voice.split('-').pop().replace('Neural','');
+                    const fVoice = voiceConfig.female.voice.split('-').pop().replace('Neural','');
+                    if (seg.roleTag === 'M') voiceMatch = '👨 ' + mVoice + ' ' + voiceConfig.male.rate + 'x';
+                    else if (seg.roleTag === 'W') voiceMatch = '👩 ' + fVoice + ' ' + voiceConfig.female.rate + 'x';
+                    else voiceMatch = (seg.firstVoice === 'female' ? '👩' : '👨') + '→' + (seg.secondVoice === 'male' ? '👨' : '👩');
+                }
+
+                const roleTag = seg.roleTag ? `<span class="tree-tag ${seg.roleTag === 'M' ? 'tag-male' : 'tag-female'}">${seg.roleTag}</span>` : '';
+
+                node.innerHTML = `
+                    <div class="tree-node-header" onclick="openTunePanel(${i})">
+                        <span class="tree-toggle expanded">▶</span>
+                        <span class="tree-tag ${tagClass}">${tag}</span>
+                        ${seg.id ? '<span style="font-weight:600;font-size:12px;">第' + seg.id + '题</span>' : ''}
+                        ${roleTag}
+                        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${content}</span>
+                        <span class="tree-voice-match">${voiceMatch}</span>
+                    </div>
+                `;
+                container.appendChild(node);
+            }
+        }
+
+        function updateVoiceMatchDisplay() {
+            buildParseTree();
+        }
+
+        // ========== Fine-tune ==========
+        function openTunePanel(index) {
+            tuningIndex = index;
+            const seg = parsedSegments[index];
+            if (!seg) return;
+            const panel = document.getElementById('tunePanel');
+            panel.classList.add('open');
+
+            const cat = document.getElementById('tuneCategory');
+            if (seg.type === 'title') cat.value = 'title';
+            else if (seg.type === 'instruction') cat.value = 'instruction';
+            else if (seg.isDialogue) cat.value = 'dialogue';
+            else if (seg.isPassage) cat.value = 'passage';
+            else cat.value = 'sentence';
+
+            document.getElementById('tunePause').value = seg.pauseAfter || 5;
+            document.getElementById('tuneContent').value = typeof seg.content === 'string' ? seg.content : JSON.stringify(seg.content);
+
+            setRoleUI(seg.roleTag);
+            setDingdongUI(seg.dingdong !== false);
+        }
+
+        function closeTunePanel() {
+            document.getElementById('tunePanel').classList.remove('open');
+            tuningIndex = -1;
+        }
+
+        function setRole(role) {
+            if (tuningIndex < 0) return;
+            parsedSegments[tuningIndex].roleTag = role;
+            setRoleUI(role);
+            buildParseTree();
+        }
+
+        function setRoleUI(role) {
+            document.getElementById('roleM').className = 'role-btn' + (role === 'M' ? ' active-m' : '');
+            document.getElementById('roleW').className = 'role-btn' + (role === 'W' ? ' active-w' : '');
+            document.getElementById('roleNone').className = 'role-btn' + (role === null ? ' active-none' : '');
+        }
+
+        function setDingdong(val) {
+            if (tuningIndex < 0) return;
+            parsedSegments[tuningIndex].dingdong = val;
+            setDingdongUI(val);
+        }
+
+        function setDingdongUI(val) {
+            document.getElementById('dingOn').className = 'role-btn' + (val ? ' active-none' : '');
+            document.getElementById('dingOff').className = 'role-btn' + (!val ? ' active-none' : '');
+        }
+
+        function applyTune() {
+            if (tuningIndex < 0) return;
+            const seg = parsedSegments[tuningIndex];
+            const cat = document.getElementById('tuneCategory').value;
+            seg.pauseAfter = parseInt(document.getElementById('tunePause').value) || 5;
+            if (cat === 'dialogue') { seg.isDialogue = true; seg.isPassage = false; }
+            else if (cat === 'passage') { seg.isDialogue = false; seg.isPassage = true; }
+            else if (cat === 'sentence') { seg.isDialogue = false; seg.isPassage = false; }
+            else if (cat === 'title') { seg.type = 'title'; seg.voice = 'chinese'; }
+            else if (cat === 'instruction') { seg.type = 'instruction'; seg.voice = 'chinese'; }
+            buildParseTree();
+        }
+
+        function applyTuneContent() {
+            if (tuningIndex < 0) return;
+            const seg = parsedSegments[tuningIndex];
+            const newContent = document.getElementById('tuneContent').value.trim();
+            if (newContent) seg.content = newContent;
+            buildParseTree();
+        }
+
+        // ========== Voice Config ==========
+        function updateVoiceConfig() {
+            voiceConfig.male.voice = document.getElementById('maleVoiceSelect').value || 'en-US-ChristopherNeural';
+            voiceConfig.male.rate = parseFloat(document.getElementById('maleRateSlider').value);
+            voiceConfig.female.voice = document.getElementById('femaleVoiceSelect').value || 'en-US-JennyNeural';
+            voiceConfig.female.rate = parseFloat(document.getElementById('femaleRateSlider').value);
+            document.getElementById('maleRateValue').textContent = voiceConfig.male.rate.toFixed(1) + 'x';
+            document.getElementById('femaleRateValue').textContent = voiceConfig.female.rate.toFixed(1) + 'x';
+            updateVoiceMatchDisplay();
+        }
+
+        function previewVoice(gender) {
+            const text = gender === 'male' ? 'Hello, this is a male voice preview.' : 'Hello, this is a female voice preview.';
+            const voiceName = gender === 'male' ? voiceConfig.male.voice : voiceConfig.female.voice;
+            const rate = gender === 'male' ? voiceConfig.male.rate : voiceConfig.female.rate;
+            fetchAudioFromBackend(text, voiceName, rate).then(blob => {
+                const url = URL.createObjectURL(blob);
+                const audio = new Audio(url);
+                audio.play();
+            }).catch(e => {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = rate;
+                utterance.pitch = gender === 'female' ? 1.5 : 0.7;
+                synth.speak(utterance);
+            });
+        }
+
+        async function fetchBackendVoices() {
+            try {
+                const resp = await fetch(TTS_API_URL + '/api/voices');
+                const data = await resp.json();
+                if (data.success) {
+                    const maleSelect = document.getElementById('maleVoiceSelect');
+                    const femaleSelect = document.getElementById('femaleVoiceSelect');
+                    maleSelect.innerHTML = '';
+                    femaleSelect.innerHTML = '';
+                    (data.data.english_male || []).forEach(v => {
+                        const opt = document.createElement('option');
+                        opt.value = v.name; opt.textContent = v.display_name || v.name;
+                        if (v.name === voiceConfig.male.voice) opt.selected = true;
+                        maleSelect.appendChild(opt);
+                    });
+                    (data.data.english_female || []).forEach(v => {
+                        const opt = document.createElement('option');
+                        opt.value = v.name; opt.textContent = v.display_name || v.name;
+                        if (v.name === voiceConfig.female.voice) opt.selected = true;
+                        femaleSelect.appendChild(opt);
+                    });
+                }
+            } catch (e) { console.log('Backend voices unavailable'); }
+        }
+
+        // ========== Natural Language Instruction ==========
+        function parseNaturalInstruction() {
+            const input = document.getElementById('nlInput').value.trim();
+            const result = document.getElementById('nlResult');
+            if (!input) { result.className = 'nl-result error'; result.textContent = '请输入指令'; return; }
+
+            let maleRate = null, femaleRate = null, maleCount = null, femaleCount = null;
+
+            const rateMatch = input.match(/语速[^\d]*(\d+\.?\d*)[^\d]*(\d+\.?\d*)?/);
+            if (rateMatch) {
+                maleRate = parseFloat(rateMatch[1]);
+                if (rateMatch[2]) femaleRate = parseFloat(rateMatch[2]);
+                else femaleRate = maleRate;
+            }
+            const singleRateMatch = input.match(/(男声|女声)[^\d]*语速[^\d]*(\d+\.?\d*)/);
+            if (singleRateMatch && !rateMatch) {
+                if (singleRateMatch[1] === '男声') maleRate = parseFloat(singleRateMatch[2]);
+                else femaleRate = parseFloat(singleRateMatch[2]);
+            }
+
+            const maleCountMatch = input.match(/男声[^\d]*(\d+)遍/);
+            if (maleCountMatch) maleCount = parseInt(maleCountMatch[1]);
+            const femaleCountMatch = input.match(/女声[^\d]*(\d+)遍/);
+            if (femaleCountMatch) femaleCount = parseInt(femaleCountMatch[1]);
+
+            if (maleRate !== null) { voiceConfig.male.rate = maleRate; document.getElementById('maleRateSlider').value = maleRate; document.getElementById('maleRateValue').textContent = maleRate.toFixed(1) + 'x'; }
+            if (femaleRate !== null) { voiceConfig.female.rate = femaleRate; document.getElementById('femaleRateSlider').value = femaleRate; document.getElementById('femaleRateValue').textContent = femaleRate.toFixed(1) + 'x'; }
+            if (maleCount !== null) voiceConfig.maleReadCount = maleCount;
+            if (femaleCount !== null) voiceConfig.femaleReadCount = femaleCount;
+
+            let msg = '已应用：';
+            if (maleRate !== null) msg += '男声语速' + maleRate + 'x；';
+            if (femaleRate !== null) msg += '女声语速' + femaleRate + 'x；';
+            if (maleCount !== null) msg += '男声朗读' + maleCount + '遍；';
+            if (femaleCount !== null) msg += '女声朗读' + femaleCount + '遍；';
+
+            result.className = 'nl-result success';
+            result.textContent = msg;
+            updateVoiceMatchDisplay();
+        }
+
+        // ========== Audio Generation ==========
+        function getVoiceForSegment(seg, pass) {
+            if (seg.type === 'title' || seg.type === 'instruction') {
+                return { voice: voiceConfig.chinese.voice, rate: voiceConfig.chinese.rate };
+            }
+            if (seg.roleTag === 'M') {
+                return { voice: voiceConfig.male.voice, rate: voiceConfig.male.rate };
+            }
+            if (seg.roleTag === 'W') {
+                return { voice: voiceConfig.female.voice, rate: voiceConfig.female.rate };
+            }
+            if (seg.isDialogue && Array.isArray(seg.content)) {
+                return null;
+            }
+            const gender = pass === 'first' ? seg.firstVoice : seg.secondVoice;
+            return { voice: gender === 'male' ? voiceConfig.male.voice : voiceConfig.female.voice, rate: gender === 'male' ? voiceConfig.male.rate : voiceConfig.female.rate };
+        }
+
+        function collectAudioTexts() {
+            const texts = [];
+            for (const seg of parsedSegments) {
+                if (seg.type === 'title') {
+                    if (seg.needPrelude) texts.push({ text: '[prelude]', type: 'prelude' });
+                    texts.push({ text: seg.content, lang: 'zh-CN', type: 'title', voice: voiceConfig.chinese.voice, rate: voiceConfig.chinese.rate });
+                } else if (seg.type === 'instruction') {
+                    texts.push({ text: seg.content, lang: 'zh-CN', type: 'instruction', voice: voiceConfig.chinese.voice, rate: voiceConfig.chinese.rate });
+                } else if (seg.type === 'question') {
+                    if (seg.dingdong) texts.push({ text: '[dingdong]', type: 'dingdong' });
+                    if (seg.isDialogue) {
+                        const dialogueLines = seg.content;
+                        for (let j = 0; j < dialogueLines.length; j++) {
+                            const line = dialogueLines[j];
+                            const gender = line.speaker === 'W' ? 'female' : 'male';
+                            const vc = gender === 'male' ? voiceConfig.male : voiceConfig.female;
+                            const firstText = line.questionNumber ? line.questionNumber + '. ' + line.content : line.content;
+                            texts.push({ text: firstText, lang: 'en', gender, type: 'dialogue-first', voice: vc.voice, rate: vc.rate });
+                        }
+                        for (let j = 0; j < dialogueLines.length; j++) {
+                            const line = dialogueLines[j];
+                            const gender = line.speaker === 'W' ? 'female' : 'male';
+                            const vc = gender === 'male' ? voiceConfig.male : voiceConfig.female;
+                            texts.push({ text: line.content, lang: 'en', gender, type: 'dialogue-second', voice: vc.voice, rate: vc.rate });
+                        }
+                    } else {
+                        const fullC = seg.fullContent || seg.content;
+                        const noNumC = seg.content;
+                        const vc1 = getVoiceForSegment(seg, 'first');
+                        const vc2 = getVoiceForSegment(seg, 'second');
+                        if (seg.isPassage) {
+                            const splitS = (t) => t.match(/[^.!?。！？]+[.!?。！？]+/g) || [t];
+                            const sFull = splitS(fullC);
+                            const sNoNum = splitS(noNumC);
+                            for (const s of sFull) texts.push({ text: s.trim(), lang: 'en', type: 'passage-first', voice: vc1.voice, rate: vc1.rate });
+                            for (const s of sNoNum) texts.push({ text: s.trim(), lang: 'en', type: 'passage-second', voice: vc2.voice, rate: vc2.rate });
+                        } else {
+                            texts.push({ text: fullC, lang: 'en', type: 'sentence-first', voice: vc1.voice, rate: vc1.rate });
+                            texts.push({ text: noNumC, lang: 'en', type: 'sentence-second', voice: vc2.voice, rate: vc2.rate });
+                        }
+                    }
+                }
+            }
+            return texts;
+        }
+
+        async function generateAudio() {
+            if (parsedSegments.length === 0) { showNotification('请先解析内容'); return; }
+            if (isGeneratingAudio) { showNotification('正在生成中...'); return; }
+            isGeneratingAudio = true;
+            document.getElementById('downloadBtn').disabled = true;
+            document.getElementById('genProgress').style.display = 'block';
+            showNotification('正在生成音频...');
+
+            try {
+                const audioTexts = collectAudioTexts();
+                generatedAudioBlob = await synthesizeAndRecord(audioTexts);
+                document.getElementById('downloadBtn').disabled = false;
+                showNotification('音频生成完成！');
+                buildSegmentList();
+            } catch (e) {
+                console.error('生成失败:', e);
+                showNotification('生成失败: ' + e.message);
+            } finally {
+                isGeneratingAudio = false;
+                document.getElementById('genProgress').style.display = 'none';
+            }
+        }
+
+        async function synthesizeAndRecord(audioTexts) {
+            const audioBlobs = [];
+            const total = audioTexts.length;
+            let processed = 0;
+            let lastWasQuestion = false;
+
+            for (let i = 0; i < audioTexts.length; i++) {
+                const item = audioTexts[i];
+                if (item.type === 'prelude') {
+                    audioBlobs.push(await createPreludeBlob());
+                    processed++; updateGenProgress(processed, total); continue;
+                }
+                if (item.type === 'dingdong') {
+                    if (lastWasQuestion) audioBlobs.push(createSilenceBlob(5));
+                    audioBlobs.push(createDingDongBlob());
+                    lastWasQuestion = true;
+                    processed++; updateGenProgress(processed, total); continue;
+                } else { lastWasQuestion = false; }
+
+                if (!item.text) { processed++; updateGenProgress(processed, total); continue; }
+
+                try {
+                    const blob = await fetchAudioFromBackend(preprocessText(item.text), item.voice, item.rate);
+                    audioBlobs.push(blob);
+                } catch (e) { console.error('片段失败:', e); }
+                processed++;
+                updateGenProgress(processed, total);
+            }
+
+            if (audioBlobs.length > 0) {
+                return await mergeAudioBlobs(audioBlobs);
+            }
+            return new Blob([''], { type: 'audio/mpeg' });
+        }
+
+        function updateGenProgress(current, total) {
+            const pct = Math.round((current / total) * 100);
+            document.getElementById('genProgressFill').style.width = pct + '%';
+            document.getElementById('genProgressText').textContent = '生成中... ' + current + '/' + total;
+        }
+
+        async function fetchAudioFromBackend(text, voice, rate) {
+            const ratePercent = Math.round((rate - 1) * 100);
+            const rateStr = ratePercent >= 0 ? '+' + ratePercent + '%' : ratePercent + '%';
+            const resp = await fetch(TTS_API_URL + '/api/tts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text, voice, rate: rateStr })
+            });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return await resp.blob();
+        }
+
+        function preprocessText(text) {
+            text = text.replace(/No\.\s*(\d+)/gi, 'number $1');
+            text = text.replace(/a\.?m\.?/gi, 'am');
+            text = text.replace(/p\.?m\.?/gi, 'pm');
+            return text;
+        }
+
+        // ========== Audio Utilities ==========
+        function createSilenceBlob(dur) {
+            const sr = 16000, ch = 1, bps = 2, ba = ch * bps;
+            const nf = Math.floor(dur * sr), ds = nf * ba, hs = 44, ts = hs + ds;
+            const ab = new ArrayBuffer(ts), dv = new DataView(ab);
+            writeStr(dv, 0, 'RIFF'); dv.setUint32(4, ts - 8, true); writeStr(dv, 8, 'WAVE');
+            writeStr(dv, 12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+            dv.setUint16(22, ch, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * ba, true);
+            dv.setUint16(32, ba, true); dv.setUint16(34, 16, true);
+            writeStr(dv, 36, 'data'); dv.setUint32(40, ds, true);
+            return new Blob([ab], { type: 'audio/wav' });
+        }
+
+        async function createPreludeBlob() {
+            try {
+                const resp = await fetch('qianyanzou.mp3');
+                return await resp.blob();
+            } catch (e) {
+                return new Blob([], { type: 'audio/mpeg' });
+            }
+        }
+
+        function createDingDongBlob() {
+            const sr = 16000, dur = 0.5, ch = 1, bps = 2, ba = ch * bps;
+            const nf = dur * sr, ds = nf * ba, hs = 44, ts = hs + ds;
+            const ab = new ArrayBuffer(ts), dv = new DataView(ab);
+            writeStr(dv, 0, 'RIFF'); dv.setUint32(4, ts - 8, true); writeStr(dv, 8, 'WAVE');
+            writeStr(dv, 12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+            dv.setUint16(22, ch, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * ba, true);
+            dv.setUint16(32, ba, true); dv.setUint16(34, 16, true);
+            writeStr(dv, 36, 'data'); dv.setUint32(40, ds, true);
+            const f1 = 523.25, f2 = 659.25, sp = nf * 0.3;
+            for (let i = 0; i < nf; i++) {
+                const t = i / sr, f = i < sp ? f1 : f2;
+                let s = Math.sin(2 * Math.PI * f * t) * 0.5 * (1 - i / nf);
+                dv.setInt16(hs + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+            return new Blob([ab], { type: 'audio/wav' });
+        }
+
+        function writeStr(dv, off, str) { for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i)); }
+
+        async function mergeAudioBlobs(blobs) {
+            const valid = blobs.filter(b => b.size > 0);
+            if (valid.length === 0) return new Blob([''], { type: 'audio/mpeg' });
+            if (valid.length === 1) return valid[0];
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const buffers = [];
+            for (const b of valid) {
+                try { buffers.push(await ctx.decodeAudioData(await b.arrayBuffer())); }
+                catch (e) { console.error('解码失败:', e); }
+            }
+            if (buffers.length === 0) { ctx.close(); return new Blob([''], { type: 'audio/mpeg' }); }
+            let totalLen = 0;
+            for (const b of buffers) totalLen += b.length;
+            const merged = ctx.createBuffer(buffers[0].numberOfChannels, totalLen, buffers[0].sampleRate);
+            let off = 0;
+            for (const b of buffers) {
+                for (let c = 0; c < Math.min(b.numberOfChannels, merged.numberOfChannels); c++) {
+                    merged.getChannelData(c).set(b.getChannelData(c), off);
+                }
+                off += b.length;
+            }
+            const wav = audioBufferToWav(merged);
+            ctx.close();
+            return wav;
+        }
+
+        function audioBufferToWav(buffer) {
+            const nc = buffer.numberOfChannels, sr = buffer.sampleRate, bd = 16;
+            const bps = bd / 8, ba = nc * bps, ds = buffer.length * ba, hs = 44, ts = hs + ds;
+            const ab = new ArrayBuffer(ts), dv = new DataView(ab);
+            writeStr(dv, 0, 'RIFF'); dv.setUint32(4, ts - 8, true); writeStr(dv, 8, 'WAVE');
+            writeStr(dv, 12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+            dv.setUint16(22, nc, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * ba, true);
+            dv.setUint16(32, ba, true); dv.setUint16(34, bd, true);
+            writeStr(dv, 36, 'data'); dv.setUint32(40, ds, true);
+            for (let i = 0; i < buffer.length; i++) {
+                for (let c = 0; c < nc; c++) {
+                    const s = Math.max(-1, Math.min(1, buffer.getChannelData(c)[i]));
+                    dv.setInt16(hs + (i * nc + c) * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+                }
+            }
+            return new Blob([ab], { type: 'audio/wav' });
+        }
+
+        // ========== Segment Preview List ==========
+        function buildSegmentList() {
+            const list = document.getElementById('segmentList');
+            list.innerHTML = '';
+            if (parsedSegments.length === 0) {
+                list.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:20px;font-size:13px;">请先生成音频</div>';
+                return;
+            }
+            for (let i = 0; i < parsedSegments.length; i++) {
+                const seg = parsedSegments[i];
+                const item = document.createElement('div');
+                item.className = 'segment-item';
+                let label = '', voiceInfo = '';
+                if (seg.type === 'title') { label = '📌 ' + seg.content.substring(0, 30); voiceInfo = '中文'; }
+                else if (seg.type === 'instruction') { label = '📋 ' + seg.content.substring(0, 30); voiceInfo = '中文'; }
+                else {
+                    label = '第' + seg.id + '题 ' + (typeof seg.content === 'string' ? seg.content : '').substring(0, 30);
+                    if (seg.roleTag === 'M') voiceInfo = '👨 ' + voiceConfig.male.rate + 'x';
+                    else if (seg.roleTag === 'W') voiceInfo = '👩 ' + voiceConfig.female.rate + 'x';
+                    else voiceInfo = (seg.firstVoice === 'female' ? '👩' : '👨') + '→' + (seg.secondVoice === 'male' ? '👨' : '👩');
+                }
+                item.innerHTML = `
+                    <button class="segment-play-btn" onclick="playSegment(${i})">▶</button>
+                    <span class="segment-text">${label}</span>
+                    <span class="segment-voice-info">${voiceInfo}</span>
+                `;
+                list.appendChild(item);
+            }
+        }
+
+        function playSegment(index) {
+            const seg = parsedSegments[index];
+            if (!seg) return;
+            const lang = (seg.type === 'title' || seg.type === 'instruction') ? 'zh-CN' : 'en';
+            if (seg.isDialogue && Array.isArray(seg.content)) {
+                const lines = seg.content;
+                let idx = 0;
+                function playNext() {
+                    if (idx >= lines.length) return;
+                    const line = lines[idx];
+                    const g = line.speaker === 'W' ? 'female' : 'male';
+                    const vc = g === 'male' ? voiceConfig.male : voiceConfig.female;
+                    fetchAudioFromBackend(preprocessText(line.content), vc.voice, vc.rate).then(blob => {
+                        const url = URL.createObjectURL(blob);
+                        const audio = new Audio(url);
+                        audio.onended = () => { idx++; playNext(); };
+                        audio.play();
+                    }).catch(() => {
+                        const u = new SpeechSynthesisUtterance(line.content);
+                        u.rate = vc.rate; u.lang = 'en';
+                        u.pitch = g === 'female' ? 1.5 : 0.7;
+                        u.onend = () => { idx++; playNext(); };
+                        synth.speak(u);
+                    });
+                }
+                playNext();
+            } else {
+                let text = typeof seg.content === 'string' ? seg.content : '';
+                if (!text) return;
+                const vc = getVoiceForSegment(seg, 'first');
+                if (vc) {
+                    fetchAudioFromBackend(preprocessText(text), vc.voice, vc.rate).then(blob => {
+                        const url = URL.createObjectURL(blob);
+                        new Audio(url).play();
+                    }).catch(() => {
+                        const u = new SpeechSynthesisUtterance(text);
+                        u.rate = vc.rate; u.lang = lang;
+                        u.pitch = vc.voice.includes('Christopher') || vc.voice.includes('Guy') || vc.voice.includes('Ryan') ? 0.7 : 1.5;
+                        synth.speak(u);
+                    });
+                }
+            }
+        }
+
+        // ========== Player ==========
+        function togglePlay() { isPlaying ? pauseAudio() : playAudio(); }
+
+        async function playAudio() {
+            if (parsedSegments.length === 0) return;
+            if (isSeeking) return;
+            isPlaying = true;
+            document.getElementById('playBtn').innerHTML = '⏸';
+
+            for (let i = currentIndex; i < parsedSegments.length; i++) {
+                if (!isPlaying || isSeeking) break;
+                currentIndex = i;
+                const seg = parsedSegments[i];
+                const pct = ((i + 1) / parsedSegments.length) * 100;
+                document.getElementById('playerProgressFill').style.width = pct + '%';
+                document.getElementById('playerStatus').textContent = getStatusText(seg);
+
+                if (seg.type === 'title') {
+                    if (seg.needPrelude) { await playPrelude(); await sleep(500); }
+                    await playSpeech(seg.content, 'zh-CN', voiceConfig.chinese.rate, null);
+                    await sleep(1000);
+                } else if (seg.type === 'instruction') {
+                    await playSpeech(seg.content, 'zh-CN', voiceConfig.chinese.rate, null);
+                    await sleep(2000);
+                } else if (seg.type === 'question') {
+                    if (seg.dingdong) { await playDingDong(); await sleep(500); }
+                    if (seg.isDialogue) {
+                        const lines = seg.content;
+                        for (let j = 0; j < lines.length; j++) {
+                            const g = lines[j].speaker === 'W' ? 'female' : 'male';
+                            const vc = g === 'male' ? voiceConfig.male : voiceConfig.female;
+                            const firstText = lines[j].questionNumber ? lines[j].questionNumber + '. ' + lines[j].content : lines[j].content;
+                            await playSpeech(firstText, 'en', vc.rate, g);
+                            if (j < lines.length - 1) await sleep(500);
+                        }
+                        await sleep(3000);
+                        for (let j = 0; j < lines.length; j++) {
+                            const g = lines[j].speaker === 'W' ? 'female' : 'male';
+                            const vc = g === 'male' ? voiceConfig.male : voiceConfig.female;
+                            await playSpeech(lines[j].content, 'en', vc.rate, g);
+                            if (j < lines.length - 1) await sleep(500);
+                        }
+                    } else {
+                        const vc1 = getVoiceForSegment(seg, 'first');
+                        const vc2 = getVoiceForSegment(seg, 'second');
+                        if (seg.isPassage) {
+                            const splitS = (t) => t.match(/[^.!?。！？]+[.!?。！？]+/g) || [t];
+                            const sF = splitS(seg.fullContent || seg.content);
+                            const sN = splitS(seg.content);
+                            for (const s of sF) { await playSpeech(s.trim(), 'en', vc1.rate, seg.firstVoice); await sleep(500); }
+                            await sleep(2000);
+                            for (const s of sN) { await playSpeech(s.trim(), 'en', vc2.rate, seg.secondVoice); await sleep(500); }
+                        } else {
+                            await playSpeech(seg.fullContent || seg.content, 'en', vc1.rate, seg.firstVoice);
+                            await sleep(2000);
+                            await playSpeech(seg.content, 'en', vc2.rate, seg.secondVoice);
+                        }
+                    }
+                    await sleep(seg.pauseAfter * 1000);
+                }
+            }
+            if (isPlaying) {
+                isPlaying = false; currentIndex = 0;
+                document.getElementById('playBtn').innerHTML = '▶';
+                document.getElementById('playerProgressFill').style.width = '0%';
+                document.getElementById('playerStatus').textContent = '播放完成';
+            }
+        }
+
+        async function playSpeech(text, lang, rate, gender) {
+            const voiceName = lang === 'zh-CN' ? voiceConfig.chinese.voice
+                : (gender === 'male' ? voiceConfig.male.voice : voiceConfig.female.voice);
+            try {
+                const blob = await fetchAudioFromBackend(preprocessText(text), voiceName, rate);
+                const url = URL.createObjectURL(blob);
+                await new Promise((resolve, reject) => {
+                    const audio = new Audio(url);
+                    audio.onended = resolve;
+                    audio.onerror = reject;
+                    audio.play().catch(reject);
+                });
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                console.warn('Backend TTS failed, falling back to browser:', e);
+                const pt = preprocessText(text);
+                const u = new SpeechSynthesisUtterance(pt);
+                u.rate = rate || 1.0;
+                if (lang === 'zh-CN') {
+                    u.lang = 'zh-CN'; u.pitch = 1.0;
+                } else if (gender) {
+                    const vn = gender === 'male' ? voiceConfig.male.voice : voiceConfig.female.voice;
+                    const bv = getBrowserVoice(vn, gender);
+                    if (bv) { u.voice = bv; u.lang = bv.lang; }
+                    else u.lang = 'en-US';
+                    u.pitch = gender === 'female' ? 1.5 : 0.7;
+                } else { u.lang = lang; }
+                await new Promise(resolve => { u.onend = resolve; synth.speak(u); });
+            }
+        }
+
+        function getBrowserVoice(edgeName, gender) {
+            const voices = synth.getVoices();
+            const langMap = {
+                'en-US': 'en-US', 'en-GB': 'en-GB', 'zh-CN': 'zh-CN'
+            };
+            const prefix = edgeName.split('-').slice(0, 2).join('-');
+            const lang = langMap[prefix] || 'en-US';
+            const matching = voices.filter(v => v.lang.startsWith(lang));
+            if (matching.length === 0) return null;
+            if (gender === 'male') return matching.find(v => /male|daniel|james|david/i.test(v.name)) || matching[0];
+            if (gender === 'female') return matching.find(v => /female|samantha|victoria|jenny/i.test(v.name)) || matching[0];
+            return matching[0];
+        }
+
+        function playDingDong() {
+            return new Promise(resolve => {
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+                    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1);
+                    osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 1);
+                    setTimeout(resolve, 1000);
+                } catch (e) { resolve(); }
+            });
+        }
+
+        function playPrelude() {
+            return new Promise(resolve => {
+                const audio = new Audio('qianyanzou.mp3');
+                audio.onended = () => resolve();
+                audio.onerror = () => resolve();
+                audio.play().catch(() => resolve());
+            });
+        }
+
+        function pauseAudio() { isPlaying = false; synth.cancel(); document.getElementById('playBtn').innerHTML = '▶'; document.getElementById('playerStatus').textContent = '已暂停'; }
+        function stopAudio() { isPlaying = false; isSeeking = false; currentIndex = 0; synth.cancel(); document.getElementById('playBtn').innerHTML = '▶'; document.getElementById('playerProgressFill').style.width = '0%'; document.getElementById('playerStatus').textContent = '已停止'; }
+
+        function seekAudio(event) {
+            if (parsedSegments.length === 0) return;
+            const bar = document.getElementById('playerProgress');
+            const rect = bar.getBoundingClientRect();
+            const pct = (event.clientX - rect.left) / rect.width;
+            const idx = Math.max(0, Math.min(Math.floor(pct * parsedSegments.length), parsedSegments.length - 1));
+            synth.cancel(); isSeeking = true; currentIndex = idx;
+            document.getElementById('playerProgressFill').style.width = ((idx + 1) / parsedSegments.length * 100) + '%';
+            if (isPlaying) { isSeeking = false; playAudio(); }
+            else { document.getElementById('playBtn').innerHTML = '▶'; isSeeking = false; }
+        }
+
+        function getStatusText(seg) {
+            if (seg.type === 'title') return '正在播放: [标题] ' + seg.content;
+            if (seg.type === 'instruction') return '正在播放: [指令] ' + seg.content;
+            return '正在播放: 第' + seg.id + '题';
+        }
+
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+        function downloadAudio() {
+            if (!generatedAudioBlob || generatedAudioBlob.size === 0) { showNotification('请先生成音频'); return; }
+            const url = URL.createObjectURL(generatedAudioBlob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'listening_material_' + Date.now() + '.wav';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // ========== File Upload ==========
+        let selectedFile = null;
+        function openUploadModal() {
+            document.getElementById('uploadModal').classList.add('active');
+            setupDragAndDrop();
+        }
+        function closeUploadModal() {
+            document.getElementById('uploadModal').classList.remove('active');
+            selectedFile = null;
+        }
+        function setupDragAndDrop() {
+            const dz = document.getElementById('dropZone');
+            const fi = document.getElementById('fileInput');
+            dz.onclick = () => fi.click();
+            dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = 'var(--primary)'; };
+            dz.ondragleave = () => { dz.style.borderColor = 'var(--border)'; };
+            dz.ondrop = (e) => { e.preventDefault(); dz.style.borderColor = 'var(--border)'; handleFile(e.dataTransfer.files[0]); };
+        }
+        function handleFileSelect(e) { if (e.target.files[0]) handleFile(e.target.files[0]); }
+        function handleFile(file) {
+            selectedFile = file;
+            document.getElementById('fileList').innerHTML = '<div style="padding:8px;font-size:13px;">📄 ' + file.name + '</div>';
+            document.getElementById('importBtn').disabled = false;
+        }
+        async function importFile() {
+            if (!selectedFile) return;
+            showNotification('正在导入...');
+            try {
+                let text = '';
+                if (selectedFile.name.endsWith('.txt')) {
+                    text = await selectedFile.text();
+                } else if (selectedFile.name.endsWith('.pdf')) {
+                    const ab = await selectedFile.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const content = await page.getTextContent();
+                        text += content.items.map(item => item.str).join(' ') + '\n';
+                    }
+                } else if (selectedFile.name.endsWith('.docx') || selectedFile.name.endsWith('.doc')) {
+                    const ab = await selectedFile.arrayBuffer();
+                    const result = await mammoth.extractRawText({ arrayBuffer: ab });
+                    text = result.value;
+                } else {
+                    text = await selectedFile.text();
+                }
+                document.getElementById('inputText').value = text;
+                closeUploadModal();
+                showNotification('导入成功');
+            } catch (e) {
+                showNotification('导入失败: ' + e.message);
+            }
+        }
+
+        function loadSample() {
+            document.getElementById('inputText').value = `期末预测卷
+Ⅰ. 听句子，选出与所听内容相符的图片
+1. What is the man doing?
+2. Where does this conversation probably take place?
+3. How does the woman go to work?
+Ⅱ. 听对话，选择正确答案
+6. M: What time is it now?
+W: It's half past eight.
+7. W: Can I help you?
+M: Yes, I'd like a cup of coffee.
+8. [M] The weather is very nice today.
+[W] Yes, let's go for a walk.`;
+            showNotification('示例已加载');
+        }
+
+        // ========== Init ==========
+        window.speechSynthesis.onvoiceschanged = () => { availableVoices = synth.getVoices(); };
+        if (synth.getVoices().length > 0) availableVoices = synth.getVoices();
+        fetchBackendVoices();
+    </script>
+</body>
+</html>
