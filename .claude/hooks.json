@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": ["lint --fix", "check-format"],
+    "Stop": ["notify-completion", "generate-summary"],
+    "PreToolUse": ["validate-input", "log-operation"],
+    "PreFileWrite": ["check-conflicts", "backup-original"],
+    "PostFileWrite": ["run-tests", "update-docs"]
+  },
+  "config": {
+    "lintCommand": "eslint --fix",
+    "formatCommand": "prettier --write",
+    "testCommand": "npm test",
+    "notifySound": true,
+    "autoCommit": false,
+    "commitMessageTemplate": "feat: {description}"
+  }
+}

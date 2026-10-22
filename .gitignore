@@ -1,0 +1,41 @@
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+.venv/
+venv/
+
+# 构建产物
+dist/
+build/
+*.min.js
+*.min.css
+
+# 临时文件
+*.tmp
+*.bak
+*.log
+.cache/
+
+# 用户上传（本地测试）
+.uploads/
